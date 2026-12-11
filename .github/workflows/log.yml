@@ -1,7 +1,7 @@
 name: log-books
 on:
   schedule:
-    - cron: "*/10 * * * *"   # every 10 min; GitHub may delay runs
+    - cron: "3-59/10 * * * *"   # every 10 min, off the hour; GitHub may delay runs
   workflow_dispatch:
     inputs:
       reselect:
