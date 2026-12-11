@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       reselect:
-        description: "Re-pick the tracked markets first"
+        description: "Re-pick the tracked markets first" 
         type: boolean
         default: false
 concurrency:
