@@ -9,6 +9,9 @@ import json, glob, math, sys, collections
 CAP = float(sys.argv[1]) if len(sys.argv) > 1 else 100
 S_C = float(sys.argv[2]) if len(sys.argv) > 2 else 0.01
 INV_CAP = float(sys.argv[3]) if len(sys.argv) > 3 else 1e9  # max |position| as fraction of N
+PROFIT_STOP = float(sys.argv[4]) if len(sys.argv) > 4 else 1e9  # stop quoting for the day at +X% of CAP
+LOSS_STOP = float(sys.argv[5]) if len(sys.argv) > 5 else 1e9    # at -Y% of CAP: pull quotes + close position (taker)
+FEE_RATE = 0.05
 ms = {m["condition_id"]: m for m in json.load(open("data/markets.json"))["markets"]}
 rates = {}
 for f in glob.glob("data/rewards/*.json"):
@@ -19,6 +22,7 @@ snaps.sort(key=lambda s: s["t"])
 day_of = lambda t: __import__("datetime").datetime.fromtimestamp(t, __import__("datetime").timezone.utc).strftime("%Y-%m-%d")
 
 res = {}
+STOPS = {}
 daily = collections.defaultdict(float)
 for cid, m in ms.items():
     tr = json.load(open(f"data/trades/{cid}.json"))
@@ -33,6 +37,7 @@ for cid, m in ms.items():
     v = m["max_spread_c"] / 100; mn = m["min_size"]
     ei = 0
     day_rew = collections.defaultdict(float)
+    cur_day, day_start, halted, stops = None, CAP, False, 0
     for k in range(len(snaps) - 1):
         t0, t1 = snaps[k]["t"], snaps[k + 1]["t"]
         row = next((r for r in snaps[k]["m"] if r["c"] == cid), None)
@@ -40,6 +45,22 @@ for cid, m in ms.items():
         if not row or row.get("empty"):
             continue
         mid = (row["bid"] + row["ask"]) / 2; last_mid = mid
+        eq_now = cash + (inv * mid if inv > 0 else -inv * (1 - mid)) + rew
+        d = day_of(t0)
+        if d != cur_day:
+            cur_day, day_start, halted = d, eq_now, False
+        dp = (eq_now - day_start) / CAP * 100
+        if not halted and dp >= PROFIT_STOP:
+            halted = True; stops += 1
+        if not halted and dp <= -LOSS_STOP:
+            halted = True; stops += 1
+            if inv > 0:   # sell YES at best bid
+                px = row["bid"]; cash += inv * px - inv * FEE_RATE * px * (1 - px); inv = 0
+            elif inv < 0: # sell NO = buy YES at ask, net: receive (1-ask) per NO share
+                px = row["ask"]; q = -inv; cash += q * (1 - px) - q * FEE_RATE * px * (1 - px); inv = 0
+        if halted:
+            while ei < len(ev) and ev[ei][0] < t1: ei += 1
+            continue
         B = math.floor((mid - S_C) * 100 + 1e-9) / 100
         A = math.ceil((mid + S_C) * 100 - 1e-9) / 100
         if B <= 0 or A >= 1: continue
@@ -83,6 +104,7 @@ for cid, m in ms.items():
     eq = cash + (inv * last_mid if inv > 0 else -inv * (1 - last_mid))
     inv_pnl = eq - CAP
     res[cid] = (rew, inv_pnl, rew + inv_pnl, fills, inv, m["question"][:48])
+    STOPS[cid] = stops
     for d, x in day_rew.items(): daily[d] += x
 
 hours = (snaps[-1]["t"] - snaps[0]["t"]) / 3600
@@ -94,3 +116,4 @@ for cid, (rw, ip, net, f, inv, q) in sorted(res.items(), key=lambda x: -x[1][2])
 n = len(res)
 print(f"TOTAL over {n} mkts: rew {tot[0]:.2f} inv {tot[1]:.2f} net {tot[2]:.2f}; per market per day net {tot[2]/n/(hours/24):.2f}")
 pos = sum(1 for v in res.values() if v[2] > 0); print("markets net>0:", pos, "/", n)
+w = sorted(v[2] for v in res.values()); print(f"worst3 {w[0]:.1f} {w[1]:.1f} {w[2]:.1f}  stops {sum(STOPS.values())}")
