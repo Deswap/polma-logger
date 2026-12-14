@@ -17,7 +17,9 @@ rates = {}
 for f in glob.glob("data/rewards/*.json"):
     rates[f.split("/")[-1][:10]] = json.load(open(f))
 snaps = [json.loads(l) for f in sorted(glob.glob("data/books/*.jsonl")) for l in open(f)]
-snaps = [s for s in snaps if s["t"] >= 1797011400]  # from 2026-12-11 17:50Z (regular logging)
+import os
+START = int(os.environ.get("SIM_START", 1797011400)); END = int(os.environ.get("SIM_END", 4e9))
+snaps = [s for s in snaps if START <= s["t"] <= END]  # from 2026-12-11 17:50Z (regular logging)
 snaps.sort(key=lambda s: s["t"])
 day_of = lambda t: __import__("datetime").datetime.fromtimestamp(t, __import__("datetime").timezone.utc).strftime("%Y-%m-%d")
 
