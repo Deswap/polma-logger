@@ -13,6 +13,9 @@ PROFIT_STOP = float(sys.argv[4]) if len(sys.argv) > 4 else 1e9  # stop quoting f
 LOSS_STOP = float(sys.argv[5]) if len(sys.argv) > 5 else 1e9    # at -Y% of CAP: pull quotes + close position (taker)
 FEE_RATE = 0.05
 ms = {m["condition_id"]: m for m in json.load(open("data/markets.json"))["markets"]}
+import os
+_ex = os.environ.get("SIM_EXCLUDE")
+if _ex: ms = {k: v for k, v in ms.items() if k not in set(json.load(open(_ex)))}
 rates = {}
 for f in glob.glob("data/rewards/*.json"):
     rates[f.split("/")[-1][:10]] = json.load(open(f))
